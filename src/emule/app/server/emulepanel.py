@@ -1139,6 +1139,13 @@ class Runtime(object):
                 break
 
     # -- 通知 ---------------------------------------------------------------
+    def ui_lang(self):
+        """面板界面语言，推送给所有渠道共用一套：界面英文就发英文。"""
+        try:
+            return notify.normalize_lang(self.store.section("panel").get("lang"))
+        except Exception:                      # noqa: BLE001 - 读不到就按默认中文
+            return "zh"
+
     def dispatch_event(self, event, item):
         cfg = self.store.section("notify")
         if not cfg.get("enabled"):
@@ -1146,14 +1153,23 @@ class Runtime(object):
         events = cfg.get("events") or {}
         if not events.get(event, False):
             return []
-        name = str(item.get("name") or "未命名任务")
-        size = int_or(item.get("size"))
+        lang = self.ui_lang()
+        name = str(item.get("name") or ("未命名任务" if lang == "zh" else "Unnamed task"))
+        size = human_size(int_or(item.get("size")))
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
         if event == "complete":
-            title = "eMule 下载完成 / Download complete"
-            body = "%s\n%s\n%s" % (name, human_size(size), time.strftime("%Y-%m-%d %H:%M:%S"))
+            title, body = notify.render(
+                "eMule 下载完成", "eMule download complete",
+                [name, "大小：%s" % size, "时间：%s" % stamp],
+                [name, "Size: %s" % size, "Time: %s" % stamp],
+                lang)
         else:
-            title = "eMule 任务出错 / Download error"
-            body = "%s\n任务状态变为 error，请在面板查看详情。\nTask failed, check the panel for details." % name
+            title, body = notify.render(
+                "eMule 任务出错", "eMule task failed",
+                [name, "任务状态变为 error，请在面板查看详情。", "时间：%s" % stamp],
+                [name, "The transfer entered an error state; open the panel for details.",
+                 "Time: %s" % stamp],
+                lang)
         return self.send_channels(title, body, event=event)
 
     def send_channels(self, title, body, event="manual", channel_id=""):
@@ -1226,10 +1242,13 @@ class Runtime(object):
                 return
             state["last_update_notified"] = latest
             self._save_notify_state(state)
-        title = "eMule %s 可用 / Update available" % latest
-        body = ("当前版本 %s，可在面板「设置 → 更新」里一键升级。\n"
-                "Installed %s. Open Settings → Update to upgrade."
-                % (self.version, self.version))
+        title, body = notify.render(
+            "eMule %s 可用" % latest, "eMule %s available" % latest,
+            ["当前版本 %s，可在面板「设置 → 更新」里一键升级。" % self.version,
+             "时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S")],
+            ["Installed %s. Open Settings → Update to upgrade." % self.version,
+             "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S")],
+            self.ui_lang())
         try:
             self.send_channels(title, body, event="update")
         except Exception as exc:  # noqa: BLE001 - 推送失败不能影响版本检查
@@ -3271,9 +3290,21 @@ class Handler(BaseHTTPRequestHandler):
             if not channels:
                 self.fail(400, "还没有配置通知通道，请先添加一个")
                 return
-            title = "eMule 测试通知 / Test notification"
-            body_text = ("这是一条来自 eMule 面板的测试消息，收到即表示通知通道配置正确。\n"
-                         "This is a test message from the eMule panel.")
+            cname = ""
+            if channel_id:
+                for c in channels:
+                    if c.get("id") == channel_id:
+                        cname = str(c.get("name") or c.get("type") or "")
+                        break
+            title, body_text = notify.render(
+                "eMule 测试通知", "eMule test notification",
+                ["收到这条消息说明「%s」渠道配置正确。" % (cname or "该"),
+                 "下载完成、任务出错与版本更新会推送到这里。",
+                 "时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S")],
+                ["If you can read this, the '%s' channel is working." % (cname or "this"),
+                 "Completion, failure and update events arrive here.",
+                 "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S")],
+                RT.ui_lang())
             results = RT.send_channels(title, body_text, event="test", channel_id=channel_id)
             ok = bool(results) and all(item.get("ok") for item in results)
             self.send_json({"ok": ok, "results": results, "sent": len(results)})
