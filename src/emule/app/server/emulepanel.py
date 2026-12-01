@@ -1166,10 +1166,10 @@ class Runtime(object):
         else:
             title, body = notify.render(
                 "eMule 任务出错", "eMule task failed",
-                ["任务：%s" % name, "任务状态变为 error，请在面板查看详情。",
+                ["任务：%s" % name, "内容：任务状态变为 error，请在面板查看详情。",
                  "时间：%s" % stamp],
                 ["Task: %s" % name,
-                 "The transfer entered an error state; open the panel for details.",
+                 "Content: the transfer entered an error state; open the panel for details.",
                  "Time: %s" % stamp],
                 lang)
         return self.send_channels(title, body, event=event)
