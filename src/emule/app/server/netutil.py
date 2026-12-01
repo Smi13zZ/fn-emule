@@ -234,6 +234,68 @@ def _update_proxy_dict():
     return {"http": url, "https": url}
 
 
+# ------------------------------------------------------------- GitHub token ---
+# 匿名 API 额度按出口 IP 计，每小时 60 次；家用宽带共享 IP，经常抢不到。
+# 带上 token 是 5000 次/小时、按 token 计。空串表示不认证。
+_update_token = {"val": ""}
+
+#: 最近一次 API 响应的配额快照。
+_rate = {}
+
+
+def set_update_token(value):
+    _update_token["val"] = str(value or "").strip()
+    return _update_token["val"]
+
+
+def get_update_token():
+    return _update_token["val"]
+
+
+def _auth_headers(url):
+    """只有 api.github.com 才带 token。
+
+    token 绝不能跟着请求跑到代理、Release 下载地址或任何第三方域名上。
+    """
+    tok = _update_token["val"]
+    if not tok:
+        return {}
+    if not str(url or "").lower().startswith("https://api.github.com/"):
+        return {}
+    return {"Authorization": "Bearer " + tok}
+
+
+def _remember_rate(headers):
+    """记下 x-ratelimit-*，供界面显示额度剩余。"""
+    if not headers:
+        return
+    try:
+        limit = headers.get("x-ratelimit-limit")
+        remaining = headers.get("x-ratelimit-remaining")
+        reset = headers.get("x-ratelimit-reset")
+    except AttributeError:
+        return
+    if limit is None and remaining is None:
+        return
+    try:
+        _rate.clear()
+        if limit is not None:
+            _rate["limit"] = int(limit)
+        if remaining is not None:
+            _rate["remaining"] = int(remaining)
+        if reset is not None:
+            _rate["reset"] = int(reset)
+    except (TypeError, ValueError):
+        pass
+
+
+def update_quota():
+    """当前配额快照；没查过返回只含 authenticated 的 dict。"""
+    out = dict(_rate)
+    out["authenticated"] = bool(_update_token["val"])
+    return out
+
+
 def _headers(extra=None):
     base = {
         "User-Agent": user_agent(),
@@ -427,6 +489,9 @@ def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES
     extra = dict(headers or {})
     if accept:
         extra.setdefault("Accept", accept)
+    if update_proxy:
+        # token 只挂在更新这条出网路径上，常规请求（server.met / nodes.dat）不带
+        extra.update(_auth_headers(url))
     proxy = _update_proxy_dict() if update_proxy else None
     last = None
     for attempt in range(max(0, int(retries)) + 1):

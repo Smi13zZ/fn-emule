@@ -148,7 +148,10 @@ def default_settings(env=None, share_dir=""):
         "update": {"repo": UPDATE_REPO, "check": True, "last": 0, "latest": "",
                    "keep_packages": UPDATES_KEEP,
                    # 只作用于查版本与下载更新包；空串 = 直连。
-                   "proxy": ""},
+                   "proxy": "",
+                   # GitHub API token（可选）：匿名额度按出口 IP 每小时 60 次，
+                   # 共享出口常抢不到；带上 token 是 5000 次/小时、按 token 计。
+                   "token": ""},
     }
 
 

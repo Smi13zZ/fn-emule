@@ -237,6 +237,7 @@
         updateInfo: null,
         // 更新代理：界面草稿，保存后由后端收敛过的值回填。
         updateProxy: "", updateProxySaving: false,
+        updateToken: "", updateTokenSaving: false,
         updateChecking: false,
         updateInstalling: false,
         updateError: "",
@@ -279,6 +280,18 @@
     },
 
     computed: {
+      // 配额那一行：后端从 x-ratelimit-* 抓到 quota 挂在 updateInfo 上。
+      quotaText: function () {
+        const q = (this.updateInfo && this.updateInfo.quota) || {};
+        if (q.limit === undefined) return "";
+        return this.t("settings.update.quotaLine", {
+          remaining: q.remaining === undefined ? "—" : q.remaining,
+          limit: q.limit,
+          mode: q.authenticated ? this.t("settings.update.quotaAuthed")
+                                : this.t("settings.update.quotaAnon"),
+        });
+      },
+
       navItems: function () {
         const t = this.t;
         return [
@@ -1748,6 +1761,39 @@
       clearUpdateProxy: async function () {
         this.updateProxy = "";
         await this.saveUpdateProxy();
+      },
+
+      // ---- GitHub Token ----
+      // 匿名额度按出口 IP 计（60/小时），共享出口常抢不到；带 token 是 5000/小时。
+      // token 只发给 api.github.com，不带去代理或下载地址。
+      saveUpdateToken: async function () {
+        if (this.updateTokenSaving) return;
+        this.updateTokenSaving = true;
+        try {
+          const res = await window.EMU_API.saveSettings({
+            update: { token: this.updateToken },
+          });
+          if (res && res.settings) {
+            this.settings = res.settings;
+            this.saved = clone(res.settings);
+            this.draft = clone(res.settings);
+            // 后端会去掉首尾空白（粘过来的 token 常带换行），以返回值为准
+            this.updateToken = String((res.settings.update && res.settings.update.token) || "");
+          }
+          this.toast(t(this.updateToken ? "settings.update.tokenSaved"
+                                        : "settings.update.tokenCleared"));
+          // 换了 token，配额也变了：强制重查一次让显示跟上
+          this.checkUpdate(true);
+        } catch (e) {
+          this.toast(String(e.message || e), "err");
+        } finally {
+          this.updateTokenSaving = false;
+        }
+      },
+
+      clearUpdateToken: async function () {
+        this.updateToken = "";
+        await this.saveUpdateToken();
       },
 
       saveSettingsDraft: async function () {        if (this.settingsSaving) return;

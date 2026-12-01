@@ -431,6 +431,8 @@ class UpdateChecker(object):
                 if isinstance(asset, dict) and asset.get("browser_download_url")
             ],
             "source": "api",
+            # 配额快照：界面据此显示匿名 60/小时还是带 token 5000/小时
+            "quota": netutil.update_quota(),
         }
 
     def _from_atom(self, repo):
@@ -645,6 +647,9 @@ class Runtime(object):
         # 更新专用代理：读一次配置装到 netutil 上，后台轮询与手动检查都会用它。
         try:
             netutil.set_update_proxy(self.store.section("update").get("proxy") or "")
+            # 匿名额度按出口 IP 计（60/小时），共享出口常常抢不到；
+            # 带上 token 是 5000/小时。
+            netutil.set_update_token(self.store.section("update").get("token") or "")
         except Exception:                                       # noqa: BLE001
             pass
         self.update_checker = UpdateChecker(store)
@@ -3045,6 +3050,10 @@ class Handler(BaseHTTPRequestHandler):
                 if raw and not applied and netutil.proxy_unsupported(raw):
                     # 填了 socks:// 这类不支持的协议：必须说出来，否则用户以为生效了。
                     warnings.append("代理协议不受支持，已按直连处理；请改用 http:// 代理")
+            if "token" in update_patch:
+                # token 保存后立即生效，用户不必重启面板
+                netutil.set_update_token(
+                    (settings.get("update") or {}).get("token") or "")
             restart_required = False
             if engine_patch:
                 # 打码的引擎密码绝不能进 EC / amule.conf：浏览器拿到的就是 "__SET__"，

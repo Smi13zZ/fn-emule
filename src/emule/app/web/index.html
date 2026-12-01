@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>eMule</title>
 <link rel="icon" href="./images/icon.svg">
-<link rel="stylesheet" href="./style.css?v=26.12.6">
+<link rel="stylesheet" href="./style.css?v=26.12.7">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -1638,6 +1638,19 @@
             </div>
             <div class="hint proxy-hint-bottom">{{ t('settings.update.proxyHint') }}</div>
           </div>
+          <div class="proxybox">
+            <div class="proxyhead">{{ t('settings.update.tokenTitle') }}</div>
+            <div class="hint proxy-hint-top">{{ t('settings.update.tokenDesc') }}</div>
+            <div class="row wrap proxy-row">
+              <input class="input mono proxy-input" type="password" autocomplete="off"
+                     :placeholder="t('settings.update.tokenPlaceholder')"
+                     v-model="updateToken" @keyup.enter="saveUpdateToken">
+              <button class="btn sm" type="button" :disabled="updateTokenSaving" @click="saveUpdateToken">{{ t('settings.update.tokenSave') }}</button>
+              <button class="btn sm" type="button" v-if="updateToken" @click="clearUpdateToken">{{ t('settings.update.tokenClear') }}</button>
+            </div>
+            <div class="hint">{{ t('settings.update.tokenHint') }}</div>
+            <div class="hint" v-if="quotaText">{{ quotaText }}</div>
+          </div>
         </div>
 
         <!-- ---------- about ---------- -->
@@ -2006,11 +2019,11 @@
 </div>
 
 <script src="./lib/vue.global.prod.js"></script>
-<script src="./js/i18n.js?v=26.12.6"></script>
-<script src="./js/util.js?v=26.12.6"></script>
-<script src="./js/api.js?v=26.12.6"></script>
-<script src="./js/charts.js?v=26.12.6"></script>
-<script src="./js/md.js?v=26.12.6"></script>
-<script src="./js/app.js?v=26.12.6"></script>
+<script src="./js/i18n.js?v=26.12.7"></script>
+<script src="./js/util.js?v=26.12.7"></script>
+<script src="./js/api.js?v=26.12.7"></script>
+<script src="./js/charts.js?v=26.12.7"></script>
+<script src="./js/md.js?v=26.12.7"></script>
+<script src="./js/app.js?v=26.12.7"></script>
 </body>
 </html>
