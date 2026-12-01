@@ -129,7 +129,6 @@ jobs:
             flag && /^## / {exit}
             flag {print}
           ' CHANGELOG.md > /tmp/release-body.md
-          printf '\n> 包内同时带 amd64 与 arm64 两套引擎，面板启动时按设备 CPU 自动选择，装错架构不存在。\n' >> /tmp/release-body.md
           cat /tmp/release-body.md
 
       - uses: actions/upload-artifact@v4
