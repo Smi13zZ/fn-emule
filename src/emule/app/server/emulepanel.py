@@ -322,6 +322,33 @@ DEFAULT_API_BASE = "https://api.github.com"
 DEFAULT_WEB_BASE = "https://github.com"
 
 
+
+def _html_to_markdown(raw):
+    """把订阅源里的 HTML 正文转回 Markdown，供面板渲染。
+
+    与 strip_html 的分工：那个是给推送用的纯文本；面板是把正文当 Markdown
+    渲染的，摊平后加粗、列表全丢，只剩裸文本，协议头还会被前端认成链接。
+    """
+    text = html_unescape(raw or "")
+    text = re.sub(r"[ \t]*<br\s*/?>[ \t]*\n?", "  \n", text, flags=re.I)
+    text = re.sub(r"<h([1-6])[^>]*>(.*?)</h\1>",
+                  lambda m: "\n" + "#" * int(m.group(1)) + " " + m.group(2).strip() + "\n",
+                  text, flags=re.I | re.S)
+    text = re.sub(r"<(strong|b)[^>]*>(.*?)</\1>", r"**\2**", text, flags=re.I | re.S)
+    text = re.sub(r"<(em|i)[^>]*>(.*?)</\1>", r"*\2*", text, flags=re.I | re.S)
+    text = re.sub(r"<code[^>]*>(.*?)</code>", r"`\1`", text, flags=re.I | re.S)
+    text = re.sub(r"[ \t]*<li[^>]*>(.*?)</li>[ \t]*\n?", lambda m: "- " + m.group(1).strip() + "\n",
+                  text, flags=re.I | re.S)
+    text = re.sub(r"</(ul|ol)>[ \t]*\n?", "", text, flags=re.I)
+    text = re.sub(r"<(ul|ol)[^>]*>[ \t]*\n?", "", text, flags=re.I)
+    text = re.sub(r"</(p|div|h[1-6]|tr|blockquote)>[ \t]*\n?", "\n\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html_unescape(text)
+    text = re.sub(r"(?<!  )[ \t]+\n", "\n", text)
+    text = re.sub(r"  \n\n+", "  \n", text)
+    text = re.sub(r"\n[ \t]*\n(?=[\s\S]*?\n[ \t]*\n)", "\n\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
 def _resolve_base(explicit, env_name, fallback):
     """基址解析：显式参数 > 环境变量 > 默认值。
 
@@ -367,6 +394,7 @@ class UpdateChecker(object):
             "tag": "",
             "name": "",
             "notes": "",
+            "notes_md": "",
             "published_at": "",
             "url": "",
             "assets": [],
@@ -432,6 +460,8 @@ class UpdateChecker(object):
             "tag": tag,
             "name": strip_html(title.group(1)) if title else tag,
             "notes": strip_html(content.group(1)) if content else "",
+            # 面板按 Markdown 渲染，给它保留结构的那一份
+            "notes_md": _html_to_markdown(content.group(1)) if content else "",
             "published_at": updated.group(1) if updated else "",
             "url": url,
             "assets": [],
@@ -546,6 +576,8 @@ class UpdateChecker(object):
             "tag": tag,
             "name": str(release.get("name") or tag),
             "notes": str(release.get("notes") or "")[:6000],
+            # 面板优先用这一份（atom 路径才有），它保留了 Markdown 结构
+            "notes_md": str(release.get("notes_md") or "")[:6000],
             "published_at": str(release.get("published_at") or ""),
             "url": str(release.get("url") or ""),
             "assets": assets,

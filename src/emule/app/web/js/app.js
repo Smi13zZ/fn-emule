@@ -2306,7 +2306,9 @@
          md.js 没加载上时退回纯文本 —— 排版可以丢，不能把原文当 HTML 插进去。 */
       updateNotesHtml: function () {
         const info = this.updateInfo || {};
-        const raw = info.notes || "";
+        /* 优先 notes_md：走发布订阅源兜底时，notes 是给推送用的摊平文本
+           （加粗、列表标记都被去掉了），拿它渲染等于丢了排版。 */
+        const raw = info.notes_md || info.notes || "";
         if (!raw) return "";
         if (window.MD) return window.MD.render(raw);
         return String(raw)
