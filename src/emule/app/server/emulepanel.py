@@ -1160,14 +1160,16 @@ class Runtime(object):
         if event == "complete":
             title, body = notify.render(
                 "eMule 下载完成", "eMule download complete",
-                [name, "大小：%s" % size, "时间：%s" % stamp],
-                [name, "Size: %s" % size, "Time: %s" % stamp],
+                ["任务：%s" % name, "大小：%s" % size, "时间：%s" % stamp],
+                ["Task: %s" % name, "Size: %s" % size, "Time: %s" % stamp],
                 lang)
         else:
             title, body = notify.render(
                 "eMule 任务出错", "eMule task failed",
-                [name, "任务状态变为 error，请在面板查看详情。", "时间：%s" % stamp],
-                [name, "The transfer entered an error state; open the panel for details.",
+                ["任务：%s" % name, "任务状态变为 error，请在面板查看详情。",
+                 "时间：%s" % stamp],
+                ["Task: %s" % name,
+                 "The transfer entered an error state; open the panel for details.",
                  "Time: %s" % stamp],
                 lang)
         return self.send_channels(title, body, event=event)
@@ -1242,12 +1244,8 @@ class Runtime(object):
                 return
             state["last_update_notified"] = latest
             self._save_notify_state(state)
-        title, body = notify.render(
-            "eMule %s 可用" % latest, "eMule %s available" % latest,
-            ["当前版本 %s，可在面板「设置 → 更新」里一键升级。" % self.version,
-             "时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S")],
-            ["Installed %s. Open Settings → Update to upgrade." % self.version,
-             "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S")],
+        title, body = notify.update_message(
+            "eMule", self.version, latest, (info or {}).get("notes") or "",
             self.ui_lang())
         try:
             self.send_channels(title, body, event="update")
@@ -3291,20 +3289,20 @@ class Handler(BaseHTTPRequestHandler):
                 self.fail(400, "还没有配置通知通道，请先添加一个")
                 return
             cname = ""
+            ctype = ""
             if channel_id:
                 for c in channels:
                     if c.get("id") == channel_id:
-                        cname = str(c.get("name") or c.get("type") or "")
+                        cname = str(c.get("name") or "")
+                        ctype = str(c.get("type") or "")
                         break
-            title, body_text = notify.render(
-                "eMule 测试通知", "eMule test notification",
-                ["收到这条消息说明「%s」渠道配置正确。" % (cname or "该"),
-                 "下载完成、任务出错与版本更新会推送到这里。",
-                 "时间：%s" % time.strftime("%Y-%m-%d %H:%M:%S")],
-                ["If you can read this, the '%s' channel is working." % (cname or "this"),
-                 "Completion, failure and update events arrive here.",
-                 "Time: %s" % time.strftime("%Y-%m-%d %H:%M:%S")],
-                RT.ui_lang())
+            elif len(channels) == 1:
+                cname = str(channels[0].get("name") or "")
+                ctype = str(channels[0].get("type") or "")
+            lang = RT.ui_lang()
+            title, body_text = notify.test_message(
+                "eMule", cname or notify.channel_label({"type": ctype}, lang),
+                lang, type_label=notify.channel_label({"type": ctype}, lang))
             results = RT.send_channels(title, body_text, event="test", channel_id=channel_id)
             ok = bool(results) and all(item.get("ok") for item in results)
             self.send_json({"ok": ok, "results": results, "sent": len(results)})
