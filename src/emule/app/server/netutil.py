@@ -181,6 +181,59 @@ def _build_opener(insecure=False, proxy=None):
     return urllib.request.build_opener(*handlers)
 
 
+# --------------------------------------------------------------------------
+# 更新专用代理
+# --------------------------------------------------------------------------
+#: 只作用于「检查新版本」与「下载更新包」两条路，不动 server.met / nodes.dat
+#: 这些常规请求 —— 用户配这个是为了连 GitHub，不是想让整个面板都绕道。
+#:
+#: 空串表示直连。支持 http:// 与 https://；带认证写成 http://u:p@host:port。
+_update_proxy = {"url": ""}
+_PROXY_SCHEMES = ("http://", "https://")
+
+
+def normalize_proxy(value):
+    """把用户填的地址收敛成可直接用的形式；不支持或为空返回空串（直连）。
+
+    「填了 host:port 忘了协议」最常见，自动补 http:// —— 否则 urllib 会把它
+    当成相对路径，报一个完全看不懂的错。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        text = "http://" + text
+    if not text.lower().startswith(_PROXY_SCHEMES):
+        return ""
+    return text
+
+
+def proxy_unsupported(value):
+    """填的值像是代理地址但协议不支持时返回 True（用于给用户提示）。"""
+    text = str(value or "").strip().lower()
+    if not text:
+        return False
+    return "://" in text and not text.startswith(_PROXY_SCHEMES)
+
+
+def set_update_proxy(value):
+    """设置更新专用代理，返回收敛后的值。"""
+    _update_proxy["url"] = normalize_proxy(value)
+    return _update_proxy["url"]
+
+
+def get_update_proxy():
+    return _update_proxy["url"]
+
+
+def _update_proxy_dict():
+    """给 _build_opener 用的 {协议: 代理} 字典；没配就是 None。"""
+    url = _update_proxy["url"]
+    if not url:
+        return None
+    return {"http": url, "https": url}
+
+
 def _headers(extra=None):
     base = {
         "User-Agent": user_agent(),
@@ -363,14 +416,18 @@ def open_url(url, timeout=DEFAULT_TIMEOUT, headers=None, data=None, method=None,
 
 
 def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES,
-             accept=None, insecure=False, family=0):
+             accept=None, insecure=False, family=0, update_proxy=False):
     """取文本。retries 只针对网络层失败重试；HTTP 4xx 不重试（重试也没用）。
 
     family 传 4/6 时强制地址族（诊断页探测公网 IPv4/IPv6 用）。
+
+    update_proxy=True 时走「更新专用代理」——只有检查新版本和下载更新包会开它，
+    常规请求（server.met、nodes.dat）保持直连。
     """
     extra = dict(headers or {})
     if accept:
         extra.setdefault("Accept", accept)
+    proxy = _update_proxy_dict() if update_proxy else None
     last = None
     for attempt in range(max(0, int(retries)) + 1):
         try:
@@ -378,7 +435,8 @@ def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES
                 status, text = _pinned_request(url, headers=extra, timeout=timeout,
                                                insecure=insecure, family=family)
             else:
-                status, text = open_url(url, timeout=timeout, headers=extra, insecure=insecure)
+                status, text = open_url(url, timeout=timeout, headers=extra,
+                                        insecure=insecure, proxy=proxy)
             if status and status >= 400:
                 raise _http_status_error(status)
             return text
@@ -392,9 +450,9 @@ def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES
 
 
 def get_json(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES,
-             accept="application/json", insecure=False):
+             accept="application/json", insecure=False, update_proxy=False):
     text = get_text(url, timeout=timeout, headers=headers, retries=retries,
-                    accept=accept, insecure=insecure)
+                    accept=accept, insecure=insecure, update_proxy=update_proxy)
     try:
         return json.loads(text)
     except ValueError as exc:
@@ -435,10 +493,12 @@ def fetch_bytes(url, timeout=DEFAULT_TIMEOUT + 12, headers=None, retries=DEFAULT
 
 
 def download(url, dest, timeout=DEFAULT_TIMEOUT + 22, retries=DEFAULT_RETRIES,
-             limit=MAX_DOWNLOAD_BYTES, insecure=False, progress=None):
+             limit=MAX_DOWNLOAD_BYTES, insecure=False, progress=None,
+             update_proxy=False):
     """流式下载到 dest（先写 .part 再原子改名），返回 {path,size,url}。
 
     progress(已下载字节, 总字节或 0) 可选，用于把进度写进界面。
+    update_proxy=True 时走更新专用代理（下载更新包用）。
     """
     url = str(url or "").strip()
     if not url.startswith(("http://", "https://")):
@@ -450,10 +510,11 @@ def download(url, dest, timeout=DEFAULT_TIMEOUT + 22, retries=DEFAULT_RETRIES,
     except OSError as exc:
         raise FetchError("无法创建下载目录：%s" % (exc,), "noDir")
     tmp = dest + ".part"
+    proxy = _update_proxy_dict() if update_proxy else None
     last = None
     for attempt in range(max(0, int(retries)) + 1):
         req = urllib.request.Request(url, headers=_headers())
-        opener = _build_opener(insecure=insecure)
+        opener = _build_opener(insecure=insecure, proxy=proxy)
         try:
             with opener.open(req, timeout=timeout) as resp:
                 total = 0

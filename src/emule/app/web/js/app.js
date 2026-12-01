@@ -44,6 +44,7 @@
     sortAsc: svg('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>', 16),
     sortDesc: svg('<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>', 16),
     download: svg('<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/>', 16),
+    rocket: svg('<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 6.5-6 9a22.35 22.35 0 0 1-3.95 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>'),
     folder: svg('<path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', 16),
     plug: svg('<path d="M9 3v6M15 3v6"/><path d="M6 9h12v3a6 6 0 0 1-12 0z"/><path d="M12 18v3"/>', 20),
     check: svg('<path d="m4 12 5 5L20 6"/>', 16),
@@ -234,6 +235,8 @@
         storageBusy: "",
 
         updateInfo: null,
+        // 更新代理：界面草稿，保存后由后端收敛过的值回填。
+        updateProxy: "", updateProxySaving: false,
         updateChecking: false,
         updateInstalling: false,
         updateError: "",
@@ -1675,6 +1678,8 @@
           this.settings = clone(merged);
           this.saved = clone(merged);
           this.draft = clone(merged);
+          // 代理输入框跟着已保存的值走：换浏览器打开也能看到当前生效的地址。
+          this.updateProxy = String((merged.update && merged.update.proxy) || "");
           if (merged.panel.lang === "en" || merged.panel.lang === "zh") {
             if (!new URLSearchParams(location.search).get("lang")) {
               this.lang = merged.panel.lang;
@@ -1708,8 +1713,44 @@
           this.engineBarNote = "";
         }
       },
-      saveSettingsDraft: async function () {
-        if (this.settingsSaving) return;
+      // ---- 更新代理 ----
+      // 只作用于「检查新版本」与「下载更新包」。单独一条接口，不走整份 draft
+      // 保存：改代理不该连带提交引擎/面板的所有设置。
+      saveUpdateProxy: async function () {
+        if (this.updateProxySaving) return;
+        this.updateProxySaving = true;
+        try {
+          const res = await window.EMU_API.saveSettings({
+            update: { proxy: this.updateProxy },
+          });
+          if (res && res.settings) {
+            this.settings = res.settings;
+            this.saved = clone(res.settings);
+            this.draft = clone(res.settings);
+            // 后端会收敛地址（补 http://、丢掉不支持的协议），以它返回的为准，
+            // 否则用户看到的和实际生效的不一致。
+            this.updateProxy = String((res.settings.update && res.settings.update.proxy) || "");
+          }
+          const warns = (res && res.warnings) || [];
+          if (warns.length) {
+            this.toast(String(warns[0]), "err");
+          } else {
+            this.toast(t(this.updateProxy ? "settings.update.proxySaved"
+                                          : "settings.update.proxyCleared"));
+          }
+        } catch (e) {
+          this.toast(String(e.message || e), "err");
+        } finally {
+          this.updateProxySaving = false;
+        }
+      },
+
+      clearUpdateProxy: async function () {
+        this.updateProxy = "";
+        await this.saveUpdateProxy();
+      },
+
+      saveSettingsDraft: async function () {        if (this.settingsSaving) return;
         const localRestart = this.restartNeeded;
         const prevTemp = String((this.saved && this.saved.engine && this.saved.engine.temp_dir) || "");
         const nextTemp = String((this.draft && this.draft.engine && this.draft.engine.temp_dir) || "");

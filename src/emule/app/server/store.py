@@ -146,7 +146,9 @@ def default_settings(env=None, share_dir=""):
                    "enabled": False, "interval_hours": 24,
                    "retention": 7, "last_error": "", "last_attempt": 0},
         "update": {"repo": UPDATE_REPO, "check": True, "last": 0, "latest": "",
-                   "keep_packages": UPDATES_KEEP},
+                   "keep_packages": UPDATES_KEEP,
+                   # 只作用于查版本与下载更新包；空串 = 直连。
+                   "proxy": ""},
     }
 
 
@@ -363,6 +365,13 @@ class Store(object):
                 existing = copy.deepcopy((self.data.get("notify") or {}).get("channels") or [])
             notify_patch["channels"] = _preserve_channel_secrets(
                 notify_patch["channels"], existing)
+        # 更新代理在落盘前就收敛掉：补 http://、丢掉不支持的协议。
+        # 放到路由层做是不够的 —— 整份 draft 保存也会带回这个字段，
+        # 那时没人再校验一遍，配置里就会留下一个用不了的地址。
+        update_patch = patch.get("update")
+        if isinstance(update_patch, dict) and "proxy" in update_patch:
+            import netutil  # 与这里同目录；用局部导入避免模块加载环
+            update_patch["proxy"] = netutil.normalize_proxy(update_patch.get("proxy"))
         with self._lock:
             before = self.data
             merged = deep_merge(before, patch)

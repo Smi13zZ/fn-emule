@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>eMule</title>
 <link rel="icon" href="./images/icon.svg">
-<link rel="stylesheet" href="./style.css?v=26.12.1">
+<link rel="stylesheet" href="./style.css?v=26.12.2">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -1593,7 +1593,7 @@
                 <span class="ic" :class="{ spinning: updateChecking }" v-html="ic('refresh')"></span>{{ updateChecking ? t('settings.update.checking') : t('settings.update.check') }}
               </button>
               <button class="btn sm primary" type="button" v-if="updateNew" :disabled="updateInstalling" @click="askInstallUpdate">
-                <span class="ic" v-html="ic('download')"></span>{{ updateInstalling ? t('settings.update.installing') : t('settings.update.install') }}
+                <span class="ic" v-html="ic('rocket')"></span>{{ updateInstalling ? t('settings.update.installing') : t('settings.update.install') }}
               </button>
             </div>
           </div>
@@ -1627,6 +1627,17 @@
                应用中心手动处理，说清楚比含糊更省事。 -->
           <div class="hint" style="margin-top:12px">{{ t(updateRollbackReady ? 'settings.update.hint' : 'settings.update.hintNoRollback') }}</div>
           <div class="hint" style="margin-top:6px">{{ t('settings.update.autoCheck') }}</div>
+          <div class="proxybox">
+            <div class="proxyhead">{{ t('settings.update.proxyTitle') }}</div>
+            <div class="hint" style="margin:0 0 8px">{{ t('settings.update.proxyDesc') }}</div>
+            <div class="row wrap" style="gap:8px;align-items:center">
+              <input class="input mono" type="text" style="flex:1 1 220px" :placeholder="t('settings.update.proxyPlaceholder')"
+                     v-model="updateProxy" @keyup.enter="saveUpdateProxy">
+              <button class="btn sm" type="button" :disabled="updateProxySaving" @click="saveUpdateProxy">{{ t('settings.update.proxySave') }}</button>
+              <button class="btn sm" type="button" v-if="updateProxy" @click="clearUpdateProxy">{{ t('settings.update.proxyClear') }}</button>
+            </div>
+            <div class="hint" style="margin-top:8px">{{ t('settings.update.proxyHint') }}</div>
+          </div>
         </div>
 
         <!-- ---------- about ---------- -->
@@ -1995,11 +2006,11 @@
 </div>
 
 <script src="./lib/vue.global.prod.js"></script>
-<script src="./js/i18n.js?v=26.12.1"></script>
-<script src="./js/util.js?v=26.12.1"></script>
-<script src="./js/api.js?v=26.12.1"></script>
-<script src="./js/charts.js?v=26.12.1"></script>
-<script src="./js/md.js?v=26.12.1"></script>
-<script src="./js/app.js?v=26.12.1"></script>
+<script src="./js/i18n.js?v=26.12.2"></script>
+<script src="./js/util.js?v=26.12.2"></script>
+<script src="./js/api.js?v=26.12.2"></script>
+<script src="./js/charts.js?v=26.12.2"></script>
+<script src="./js/md.js?v=26.12.2"></script>
+<script src="./js/app.js?v=26.12.2"></script>
 </body>
 </html>

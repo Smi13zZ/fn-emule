@@ -129,8 +129,6 @@ jobs:
             flag && /^## / {exit}
             flag {print}
           ' CHANGELOG.md > /tmp/release-body.md
-          printf '\n### 安装\n\n1. 下载 `%s-%s-fnos-all.fpk`（一个包，x86_64 与 ARM 设备通用）\n2. 飞牛 fnOS → 应用中心 → 手动安装 → 选择该文件\n3. 已在旧版本的，可以直接在「设置 → 更新」里点一键更新\n' \
-            "${{ steps.meta.outputs.app }}" "$ver" >> /tmp/release-body.md
           printf '\n> 包内同时带 amd64 与 arm64 两套引擎，面板启动时按设备 CPU 自动选择，装错架构不存在。\n' >> /tmp/release-body.md
           cat /tmp/release-body.md
 

@@ -385,7 +385,8 @@ class UpdateChecker(object):
     def _from_api(self, repo):
         data = netutil.get_json("%s/repos/%s/releases/latest" % (self.api_base(), repo),
                                 timeout=10.0, retries=1,
-                                accept="application/vnd.github+json")
+                                accept="application/vnd.github+json",
+                                update_proxy=True)
         if not isinstance(data, dict):
             raise netutil.FetchError("GitHub 返回的数据格式不对")
         return {
@@ -410,7 +411,7 @@ class UpdateChecker(object):
         家用宽带出口 IP 共享，匿名 60 次/小时的限额很容易打满，所以要有退路。
         """
         xml = netutil.get_text("%s/%s/releases.atom" % (self.web_base(), repo),
-                               timeout=10.0)
+                               timeout=10.0, update_proxy=True)
         entry = re.search(r"<entry>(.*?)</entry>", xml, re.S)
         if not entry:
             raise netutil.FetchError("releases.atom 里没有发布条目")
@@ -441,7 +442,8 @@ class UpdateChecker(object):
         """API 拿不到资产列表时，从 releases/expanded_assets 这份 HTML 片段里抠下载链接。"""
         page = netutil.get_text(
             "%s/%s/releases/expanded_assets/%s"
-            % (self.web_base(), repo, urllib.parse.quote(tag)), timeout=10.0)
+            % (self.web_base(), repo, urllib.parse.quote(tag)), timeout=10.0,
+            update_proxy=True)
         assets = []
         seen = set()
         for href in re.findall(r'href="(/[^"]+/releases/download/[^"]+)"', page):
@@ -608,6 +610,11 @@ class Runtime(object):
         self._shutdown_lock = threading.Lock()
         self._shutdown_done = False
         self.threads = []
+        # 更新专用代理：读一次配置装到 netutil 上，后台轮询与手动检查都会用它。
+        try:
+            netutil.set_update_proxy(self.store.section("update").get("proxy") or "")
+        except Exception:                                       # noqa: BLE001
+            pass
         self.update_checker = UpdateChecker(store)
         # 更新任务的进度状态：下载放到后台线程里跑，前端轮询这个结构拿百分比。
         # 同步在请求里下载没法回报进度，慢的时候界面只能干等，用户以为卡死了。
@@ -2994,6 +3001,18 @@ class Handler(BaseHTTPRequestHandler):
                 message = "面板已切换到新端口，请用新地址访问"
                 warnings.append("面板已切换为 http://<本机IP>:%d/，旧端口已关闭" % desired_port)
             settings, changed = RT.store.update(patch)
+            # 更新代理改了立刻生效，不必重启：填完地址马上去点「检查更新」
+            # 就该走新代理，否则用户会以为没保存成功。
+            update_patch = patch.get("update") if isinstance(patch.get("update"), dict) else {}
+            if "proxy" in update_patch:
+                # store 已经收敛过（补 http://、丢掉不支持的协议），这里拿收敛后的值
+                # 装到 netutil 上，并判断要不要提示用户「协议不受支持」。
+                raw = str(update_patch.get("proxy") or "").strip()
+                applied = netutil.set_update_proxy(
+                    (settings.get("update") or {}).get("proxy") or "")
+                if raw and not applied and netutil.proxy_unsupported(raw):
+                    # 填了 socks:// 这类不支持的协议：必须说出来，否则用户以为生效了。
+                    warnings.append("代理协议不受支持，已按直连处理；请改用 http:// 代理")
             restart_required = False
             if engine_patch:
                 # 打码的引擎密码绝不能进 EC / amule.conf：浏览器拿到的就是 "__SET__"，
@@ -3929,7 +3948,8 @@ def run_update_task(url, dest, name, version, attempt=0):
                          finished_at=int(time.time()))
 
     try:
-        result = netutil.download(url, dest, timeout=600.0, retries=2, progress=on_progress)
+        result = netutil.download(url, dest, timeout=600.0, retries=2,
+                                 progress=on_progress, update_proxy=True)
     except netutil.FetchError as exc:
         failed(exc)
         return
