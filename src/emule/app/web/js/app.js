@@ -1691,8 +1691,11 @@
           this.settings = clone(merged);
           this.saved = clone(merged);
           this.draft = clone(merged);
-          // 代理输入框跟着已保存的值走：换浏览器打开也能看到当前生效的地址。
+          // 代理与 Token 输入框都跟着已保存的值走：换浏览器打开也能看到当前
+          // 生效的地址、以及 Token 到底存没存上。只回填代理会让 Token 框永远
+          // 是空的，用户以为没保存成功，只能反复重填。
           this.updateProxy = String((merged.update && merged.update.proxy) || "");
+          this.updateToken = String((merged.update && merged.update.token) || "");
           if (merged.panel.lang === "en" || merged.panel.lang === "zh") {
             if (!new URLSearchParams(location.search).get("lang")) {
               this.lang = merged.panel.lang;
@@ -1748,8 +1751,8 @@
           if (warns.length) {
             this.toast(String(warns[0]), "err");
           } else {
-            this.toast(t(this.updateProxy ? "settings.update.proxySaved"
-                                          : "settings.update.proxyCleared"));
+            this.toast(this.t(this.updateProxy ? "settings.update.proxySaved"
+                                               : "settings.update.proxyCleared"));
           }
         } catch (e) {
           this.toast(String(e.message || e), "err");
@@ -1780,8 +1783,8 @@
             // 后端会去掉首尾空白（粘过来的 token 常带换行），以返回值为准
             this.updateToken = String((res.settings.update && res.settings.update.token) || "");
           }
-          this.toast(t(this.updateToken ? "settings.update.tokenSaved"
-                                        : "settings.update.tokenCleared"));
+          this.toast(this.t(this.updateToken ? "settings.update.tokenSaved"
+                                             : "settings.update.tokenCleared"));
           // 换了 token，配额也变了：强制重查一次让显示跟上
           this.checkUpdate(true);
         } catch (e) {

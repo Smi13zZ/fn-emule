@@ -244,7 +244,16 @@ _rate = {}
 
 
 def set_update_token(value):
+    """设置更新用的 GitHub token；空串回到匿名。
+
+    换 token 后把上一条额度记录清掉：那条是上一次请求（多半是匿名的）返回的，
+    留着会让界面在拿到新额度之前继续显示旧的 60/小时。
+    """
     _update_token["val"] = str(value or "").strip()
+    _rate.pop("limit", None)
+    _rate.pop("remaining", None)
+    _rate.pop("reset", None)
+    _rate.pop("authenticated", None)
     return _update_token["val"]
 
 
@@ -265,8 +274,13 @@ def _auth_headers(url):
     return {"Authorization": "Bearer " + tok}
 
 
-def _remember_rate(headers):
-    """记下 x-ratelimit-*，供界面显示额度剩余。"""
+def _remember_rate(headers, authenticated=None):
+    """记下 x-ratelimit-*，供界面显示额度剩余。
+
+    authenticated 跟额度一起存：额度是「某一次请求」的返回，是否认证取决于那次
+    请求有没有带 token。原先 update_quota() 用「现在存没存 token」去标注上一次
+    请求的额度，两者不同源，会显示成「剩余 43 / 60（已认证）」这种矛盾组合。
+    """
     if not headers:
         return
     try:
@@ -285,14 +299,21 @@ def _remember_rate(headers):
             _rate["remaining"] = int(remaining)
         if reset is not None:
             _rate["reset"] = int(reset)
+        if authenticated is not None:
+            _rate["authenticated"] = bool(authenticated)
     except (TypeError, ValueError):
         pass
 
 
 def update_quota():
-    """当前配额快照；没查过返回只含 authenticated 的 dict。"""
+    """当前配额快照；没查过返回只含 authenticated 的 dict。
+
+    authenticated 是「产生这批额度的那次请求有没有带 token」；没有额度记录时
+    才回落到当前是否配了 token。
+    """
     out = dict(_rate)
-    out["authenticated"] = bool(_update_token["val"])
+    if "authenticated" not in out:
+        out["authenticated"] = bool(_update_token["val"])
     return out
 
 
@@ -477,6 +498,25 @@ def open_url(url, timeout=DEFAULT_TIMEOUT, headers=None, data=None, method=None,
         raise fetch_error(exc)
 
 
+def _open_and_remember(url, extra, timeout, insecure, proxy, authed):
+    """open_url 的包装：把响应头里的 x-ratelimit-* 记下来。
+
+    emule 这一支原先从来没调用过 _remember_rate（函数写好了但没人用），
+    所以更新页那一行「接口额度」永远不出现。额度只在 update_proxy 这条
+    出网路径上有意义，authed 为 None 时不记录（常规请求不占 GitHub 额度）。
+    """
+    if authed is None:
+        return open_url(url, timeout=timeout, headers=extra,
+                        insecure=insecure, proxy=proxy)
+    req = urllib.request.Request(url, headers=_headers(extra),
+                                 method="GET")
+    opener = _build_opener(insecure=insecure, proxy=proxy)
+    with opener.open(req, timeout=timeout) as resp:
+        _remember_rate(getattr(resp, "headers", None), authed)
+        raw = resp.read(MAX_TEXT_BYTES + 1)
+        return getattr(resp, "status", 200), _decode(resp, raw, MAX_TEXT_BYTES)
+
+
 def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES,
              accept=None, insecure=False, family=0, update_proxy=False):
     """取文本。retries 只针对网络层失败重试；HTTP 4xx 不重试（重试也没用）。
@@ -489,9 +529,13 @@ def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES
     extra = dict(headers or {})
     if accept:
         extra.setdefault("Accept", accept)
+    # 这次请求到底带没带 token：要跟着返回的额度一起记下来
+    authed = None
     if update_proxy:
         # token 只挂在更新这条出网路径上，常规请求（server.met / nodes.dat）不带
-        extra.update(_auth_headers(url))
+        auth = _auth_headers(url)
+        extra.update(auth)
+        authed = bool(auth)
     proxy = _update_proxy_dict() if update_proxy else None
     last = None
     for attempt in range(max(0, int(retries)) + 1):
@@ -500,8 +544,7 @@ def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES
                 status, text = _pinned_request(url, headers=extra, timeout=timeout,
                                                insecure=insecure, family=family)
             else:
-                status, text = open_url(url, timeout=timeout, headers=extra,
-                                        insecure=insecure, proxy=proxy)
+                status, text = _open_and_remember(url, extra, timeout, insecure, proxy, authed)
             if status and status >= 400:
                 raise _http_status_error(status)
             return text
