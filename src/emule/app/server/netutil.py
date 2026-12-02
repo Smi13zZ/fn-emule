@@ -144,8 +144,16 @@ def fetch_error(exc):
 
 
 def _http_status_error(status):
-    """HTTP 状态码 → 带码的 FetchError（403/429 是限流，404 是资源不存在）。"""
+    """HTTP 状态码 → 带码的 FetchError（403/429 是限流，401 是 token 无效，404 是不存在）。
+
+    401 必须单独认出来：填了无效/过期的 token 时 GitHub 回的是 401 而不是 403，
+    原来它落进通用的「服务器返回错误」里，既不会走发布订阅源那条退路，还会被
+    顶层当成内部错误抛成 500 —— 界面上只剩一句「面板内部错误」，看不出是
+    token 填错了。
+    """
     status = int(status or 0)
+    if status == 401:
+        return FetchError("HTTP 401（GitHub Token 无效或已过期，请检查后重填）", "gh401")
     if status in (403, 429):
         return FetchError("HTTP %d（接口被限流或拒绝访问）" % status, "gh403")
     if status == 404:

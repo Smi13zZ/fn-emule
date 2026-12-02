@@ -587,6 +587,10 @@ class UpdateChecker(object):
             "repo": repo,
             "checked_at": int(now),
             "cached": False,
+            # 配额快照放在这个统一出口上：原先只有 _from_api 那条路带它，
+            # 一退到 atom 就整个字段消失，界面上「接口额度」那一行随之不见。
+            # 额度是进程级的（最近一次请求的头），与走哪条路无关。
+            "quota": netutil.update_quota(),
         }
         self._note_source_recovered(payload.get("source"))
         with self._lock:
