@@ -251,13 +251,49 @@ _update_token = {"val": ""}
 _rate = {}
 
 
+
+
+#: GitHub 的 token 只有这几种前缀。匿名请求被误填成代理地址之类的东西时，
+#: 请求会带着一个必然 401 的 Authorization 头，而额度是记不到的 —— 界面
+#: 上只剩「暂时读不到」。在这里挡下来，保存当场就报错，用户能立刻改。
+_TOKEN_PREFIXES = ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_")
+
+
+class TokenFormatError(ValueError):
+    """填进来的内容不像一个 GitHub token。"""
+
+    def __init__(self, value):
+        self.value = value
+        super().__init__("tokenInvalid")
+
+
+def looks_like_token(text):
+    """长度与前缀都像才放行。
+
+    不能只查前缀：`ghp_` 后面跟一两个字符也是错的，那种请求同样 401，
+    白白多一轮排查。GitHub 的 token 最短也有 40 字符量级。
+    """
+    text = str(text or "").strip()
+    if not text:
+        return True                       # 空串＝回到匿名，合法
+    if len(text) < 20:
+        return False
+    return text.startswith(_TOKEN_PREFIXES)
+
+
 def set_update_token(value):
     """设置更新用的 GitHub token；空串回到匿名。
 
     换 token 后把上一条额度记录清掉：那条是上一次请求（多半是匿名的）返回的，
     留着会让界面在拿到新额度之前继续显示旧的 60/小时。
+
+    格式不像 GitHub token 时抛 TokenFormatError，调用方据此拒绝保存：
+    存进去只会让每次检查都 401，问题被推迟到「额度怎么读不到」才暴露。
     """
-    _update_token["val"] = str(value or "").strip()
+    text = str(value or "").strip()
+    if not looks_like_token(text):
+        raise TokenFormatError(text)
+    _update_token["val"] = text
     _rate.pop("limit", None)
     _rate.pop("remaining", None)
     _rate.pop("reset", None)
@@ -309,6 +345,7 @@ def _remember_rate(headers, authenticated=None):
             _rate["reset"] = int(reset)
         if authenticated is not None:
             _rate["authenticated"] = bool(authenticated)
+        _rate.pop("auth_invalid", None)
     except (TypeError, ValueError):
         pass
 
@@ -529,7 +566,15 @@ def _open_and_remember(url, extra, timeout, insecure, proxy, authed):
         # 异常，走的是这条分支而不是上面的成功路径；不在这里记，一被限流
         # 额度那一行就整个消失 —— 恰恰是用户最需要看到它的时候。
         _remember_rate(getattr(exc, "headers", None), authed)
-        raise
+        if int(getattr(exc, "code", 0) or 0) == 401:
+            # 401 的头里没有 x-ratelimit-*，额度是空的。留一个标记，界面才能说
+            # 「Token 无效」而不是含糊的「暂时读不到」。
+            _rate["auth_invalid"] = True
+            _rate["authenticated"] = authed
+        # 必须转成 FetchError 再抛：get_text 的 except 只认 FetchError，
+        # 裸 HTTPError 会穿过去，一路冒到路由层变成「面板内部错误」，
+        # 既不走订阅源退路，也带不上额度快照。
+        raise fetch_error(exc) from exc
 
 
 def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES,

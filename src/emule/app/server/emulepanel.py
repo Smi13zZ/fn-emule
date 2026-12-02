@@ -401,6 +401,9 @@ class UpdateChecker(object):
             "repo": repo,
             "checked_at": int(time.time()),
             "cached": False,
+            # 额度快照在失败路径上也要有：token 无效（401）时的读不到，必须能被
+            # 界面说出来，而不是整个字段消失、那一行跟着不见。
+            "quota": netutil.update_quota(),
         }
 
     # -- 三个来源：REST API / releases.atom / expanded_assets -----------------
@@ -555,6 +558,9 @@ class UpdateChecker(object):
                     self._remember(payload)
                     return payload
                 payload = self._blank("error", message)
+                # 这一刻才取额度：_blank() 是在发请求之前造的，那时还没有 401，
+                # 也就没有 auth_invalid。不刷新的话，token 无效传不到界面。
+                payload["quota"] = netutil.update_quota()
                 with self._lock:
                     self._fail.update({"at": now, "payload": dict(payload)})
                 RT.log("更新检查失败：%s" % message, level="warn")
@@ -653,7 +659,13 @@ class Runtime(object):
             netutil.set_update_proxy(self.store.section("update").get("proxy") or "")
             # 匿名额度按出口 IP 计（60/小时），共享出口常常抢不到；
             # 带上 token 是 5000/小时。
-            netutil.set_update_token(self.store.section("update").get("token") or "")
+            try:
+                netutil.set_update_token(
+                    self.store.section("update").get("token") or "")
+            except netutil.TokenFormatError:
+                # 存量配置里可能是坏值（历史版本存进去的），当成匿名跑，
+                # 界面上那行会说明 token 无效。
+                RT.log("已保存的更新 token 不是 GitHub Token，按匿名运行", level="warn")
         except Exception:                                       # noqa: BLE001
             pass
         self.update_checker = UpdateChecker(store)
@@ -3012,6 +3024,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             warnings = []
             message = ""
+            # token 的校验要和下面两个目录一样，放在 store.update() 之前：
+            # 那个调用会直接落盘，坏值一旦写进配置，之后每次检查都会 401，
+            # 而界面上只表现为「额度读不到」，没人会想到是存进去的内容不对。
+            _up = patch.get("update") if isinstance(patch.get("update"), dict) else {}
+            if "token" in _up and not netutil.looks_like_token(_up.get("token") or ""):
+                self.fail(400, "tokenInvalid")
+                return
             engine_patch = patch.get("engine") if isinstance(patch.get("engine"), dict) else {}
             # 下载 / 临时目录先验一遍能不能真的写：目录建不出来时以前照样报「已保存」，
             # 引擎拿它去建 .part 全是 ENOENT，用户看到的是「任务加了但一直 0%」。
@@ -3056,8 +3075,12 @@ class Handler(BaseHTTPRequestHandler):
                     warnings.append("代理协议不受支持，已按直连处理；请改用 http:// 代理")
             if "token" in update_patch:
                 # token 保存后立即生效，用户不必重启面板
-                netutil.set_update_token(
-                    (settings.get("update") or {}).get("token") or "")
+                try:
+                    netutil.set_update_token(
+                        (settings.get("update") or {}).get("token") or "")
+                except netutil.TokenFormatError:
+                    # 上面已经挡过一次，这里是别的路径绕过时的兜底。
+                    RT.log("更新 token 被拒绝：不是 GitHub Token", level="warn")
             restart_required = False
             if engine_patch:
                 # 打码的引擎密码绝不能进 EC / amule.conf：浏览器拿到的就是 "__SET__"，
