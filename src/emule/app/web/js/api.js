@@ -30,6 +30,15 @@
       cache: "no-store",
       credentials: "same-origin",
     };
+    /* 超时：升级收尾的探测必须设。面板停服那段时间，TCP 连接可能既不返回
+       也不立刻 RST，fetch 会一直挂着；reloadWhenBack 靠 catch 推进退避重试，
+       挂住就等于永远不重试，遮罩停在「已更新到 vX」不再动，看着就是卡死。 */
+    const timeoutMs = Number(opts.timeout) || 0;
+    if (timeoutMs > 0 && typeof AbortController === "function") {
+      const ctrl = new AbortController();
+      init.signal = ctrl.signal;
+      setTimeout(function () { try { ctrl.abort(); } catch (e) { /* ignore */ } }, timeoutMs);
+    }
     if (opts.body !== undefined && opts.body !== null) {
       if (typeof opts.body === "string" || opts.raw) {
         init.body = opts.body;
@@ -70,7 +79,8 @@
     request: request,
 
     /* ---- liveness / engine ---- */
-    health: function () { return request(BASE + "/health"); },
+    /* opts 可选：升级收尾的探测要带 timeout，见 request() 里的说明。 */
+    health: function (opts) { return request(BASE + "/health", opts); },
     coreStatus: function () { return request(BASE + "/core/status"); },
     core: function (op) { return request(BASE + "/core/" + op, { method: "POST", body: {} }); },
 

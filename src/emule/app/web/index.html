@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>eMule</title>
 <link rel="icon" href="./images/icon.svg">
-<link rel="stylesheet" href="./style.css?v=26.12.9">
+<link rel="stylesheet" href="./style.css?v=26.12.10">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -1619,7 +1619,7 @@
             <dt>{{ t('settings.update.repo') }}</dt>
             <dd class="mono">{{ updateRepoLabel() }}</dd>
             <dt>{{ t('settings.update.checkedAt') }}</dt>
-            <dd>{{ updateInfo && updateInfo.checked_at ? fmt.fmtDate(updateInfo.checked_at) : t('settings.update.notChecked') }}</dd>
+            <dd>{{ updateInfo && updateInfo.checked_at ? fmt.fmtDateMin(updateInfo.checked_at) : t('settings.update.notChecked') }}</dd>
             <dt>{{ t('settings.update.publishedAt') }}</dt>
             <dd>{{ updateInfo && updateInfo.published_at ? updateInfo.published_at.slice(0, 10) : '—' }}</dd>
           </dl>
@@ -2020,11 +2020,11 @@
 </div>
 
 <script src="./lib/vue.global.prod.js"></script>
-<script src="./js/i18n.js?v=26.12.9"></script>
-<script src="./js/util.js?v=26.12.9"></script>
-<script src="./js/api.js?v=26.12.9"></script>
-<script src="./js/charts.js?v=26.12.9"></script>
-<script src="./js/md.js?v=26.12.9"></script>
-<script src="./js/app.js?v=26.12.9"></script>
+<script src="./js/i18n.js?v=26.12.10"></script>
+<script src="./js/util.js?v=26.12.10"></script>
+<script src="./js/api.js?v=26.12.10"></script>
+<script src="./js/charts.js?v=26.12.10"></script>
+<script src="./js/md.js?v=26.12.10"></script>
+<script src="./js/app.js?v=26.12.10"></script>
 </body>
 </html>

@@ -2657,12 +2657,14 @@
       reloadWhenBack: function (attempt) {
         const self = this;
         const n = Number(attempt) || 0;
-        window.EMU_API.health().then(function () {
+        /* 3 秒上限：面板还在重启时连接可能一直挂着不返回，没有上限就永远
+           走不到 catch，退避重试和「立即重新加载」都出不来。 */
+        window.EMU_API.health({ timeout: 3000 }).then(function () {
           try { location.reload(); } catch (e) { /* ignore */ }
         }).catch(function () {
           // 等太久就把「立即重新加载」放出来：万一浏览器已经停在断网错误页上，
           // 自动重试是回不来的，用户至少有一个按钮可以自己再试一次。
-          if (n >= 10) {
+          if (n >= 4) {
             self.updateReloadReady = true;
           }
           if (n >= 100) { try { location.reload(); } catch (e) { /* ignore */ } return; }
