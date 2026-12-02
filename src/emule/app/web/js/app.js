@@ -283,10 +283,18 @@
       // 配额那一行：后端从 x-ratelimit-* 抓到 quota 挂在 updateInfo 上。
       quotaText: function () {
         const q = (this.updateInfo && this.updateInfo.quota) || {};
-        if (q.limit === undefined) return "";
+        // 没拿到额度数字时也不能整行消失：这一行是「token 有没有生效」的
+        // 唯一线索，消失会让人以为功能没了。
+        if (q.limit === undefined && q.remaining === undefined) {
+          if (q.authenticated === undefined) return "";
+          return this.t("settings.update.quotaUnknown", {
+            mode: q.authenticated ? this.t("settings.update.quotaAuthed")
+                                  : this.t("settings.update.quotaAnon"),
+          });
+        }
         return this.t("settings.update.quotaLine", {
           remaining: q.remaining === undefined ? "—" : q.remaining,
-          limit: q.limit,
+          limit: q.limit === undefined ? "—" : q.limit,
           mode: q.authenticated ? this.t("settings.update.quotaAuthed")
                                 : this.t("settings.update.quotaAnon"),
         });

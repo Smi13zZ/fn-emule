@@ -511,10 +511,17 @@ def _open_and_remember(url, extra, timeout, insecure, proxy, authed):
     req = urllib.request.Request(url, headers=_headers(extra),
                                  method="GET")
     opener = _build_opener(insecure=insecure, proxy=proxy)
-    with opener.open(req, timeout=timeout) as resp:
-        _remember_rate(getattr(resp, "headers", None), authed)
-        raw = resp.read(MAX_TEXT_BYTES + 1)
-        return getattr(resp, "status", 200), _decode(resp, raw, MAX_TEXT_BYTES)
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            _remember_rate(getattr(resp, "headers", None), authed)
+            raw = resp.read(MAX_TEXT_BYTES + 1)
+            return getattr(resp, "status", 200), _decode(resp, raw, MAX_TEXT_BYTES)
+    except urllib.error.HTTPError as exc:
+        # 403/429 的响应头里就带着额度（剩余 0、limit 60）。urllib 把 4xx 抛成
+        # 异常，走的是这条分支而不是上面的成功路径；不在这里记，一被限流
+        # 额度那一行就整个消失 —— 恰恰是用户最需要看到它的时候。
+        _remember_rate(getattr(exc, "headers", None), authed)
+        raise
 
 
 def get_text(url, timeout=DEFAULT_TIMEOUT, headers=None, retries=DEFAULT_RETRIES,
