@@ -120,6 +120,9 @@
 
         loaded: false,
         busy: false,
+        // 顶栏刷新按钮的旋转状态。必须在 data() 里声明：未声明的属性不是
+        // 响应式的，改了 class 也不会重绘。
+        refreshSpin: false,
         navOpen: false,
         view: "dash",
         collapsed: false,
@@ -898,6 +901,11 @@
 
       refresh: async function (force) {
         if (force) this.busy = true;
+        /* 顶栏刷新按钮的旋转反馈：请求和「至少转 SPIN_MIN 毫秒」并行跑，
+           谁慢等谁。引擎响应快的时候光靠转圈人看不见，加个下限才看得清。 */
+        const SPIN_MIN = 600;
+        const spinStart = Date.now();
+        if (force) this.refreshSpin = true;
         try {
           const tasks = await window.EMU_API.transfers();
           this.connected = true;
@@ -929,7 +937,16 @@
         if (this.view === "shared" && !force) { /* the list is static, reload on demand */ }
         if (this.detail) this.loadDetail(this.detail.hash, true);
         if (this.view === "dash" || this.view === "stats") this.drawCharts();
-        if (force) this.busy = false;
+        if (force) {
+          /* 只有「用户点的那一次」保证最短可见时长；自动轮询不闪这一下，
+             否则整页每隔几秒就转一圈，反而成了噪声。 */
+          const waited = Date.now() - spinStart;
+          if (waited < SPIN_MIN) {
+            await new Promise((r) => setTimeout(r, SPIN_MIN - waited));
+          }
+          this.refreshSpin = false;
+          this.busy = false;
+        }
       },
 
       go: function (id) {
