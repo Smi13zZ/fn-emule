@@ -210,7 +210,7 @@ svg { display: block; }
   animation: emu-refresh-spin .7s linear infinite;
   display: inline-flex;
 }
-@keyframes emu-refresh-spin { to { transform: rotate(360deg); } }
+@keyframes emu-refresh-spin { to { transform: rotate(-360deg); } }
 .icon-btn:active > span { transform: scale(.86); }
 @media (prefers-reduced-motion: reduce) {
   .icon-btn.refreshing > span { animation: none; }
