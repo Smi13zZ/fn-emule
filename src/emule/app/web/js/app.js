@@ -2674,11 +2674,6 @@
         }, 1500);
       },
 
-      /* 装完后的自动刷新要等面板真的回来再刷。
-         升级脚本是「停服务 → 卸载 → 安装 → 启动」，成功结论出现的那一刻服务
-         往往正要停：这时立刻 location.reload() 等于主动撞进离线空窗，
-         浏览器停在错误页上再也回不来 —— 用户看到的就是「更新完卡住刷不出来」。
-         所以改成先探一次 health（能答上来说明新进程已经在服务），拿不到就退避重试。 */
       /* 自救按钮：浏览器若已停在断网错误页上，只有用户自己点一下才回得来。
          模板里不能写 location.reload()（in-DOM 模板取不到 location），
          所以包一层方法。 */
@@ -2686,12 +2681,23 @@
         try { location.reload(); } catch (e) { /* ignore */ }
       },
 
+      /* 装完后的自动刷新要等面板真的回来再刷。
+         升级脚本是「停服务 → 卸载 → 安装 → 启动」，成功结论出现的那一刻服务
+         往往正要停：这时立刻 location.reload() 等于主动撞进离线空窗，
+         浏览器停在错误页上再也回不来 —— 用户看到的就是「更新完卡住刷不出来」。
+
+         也不能把「刷新页面」当成唯一手段：手机 App 的 webview 会静默拦下
+         location.reload()（不报错、不跳转，try/catch 兜不住），而「立即重新
+         加载」按钮只在探测**失败**时才出现。探测成功但刷新被拦，正好落进两者
+         之间 —— 既没刷新也没有按钮，遮罩停在「已更新到 vX，正在刷新…」。
+         所以探到面板回来后先做一件不依赖跳转的事，再尝试刷新。 */
       reloadWhenBack: function (attempt) {
         const self = this;
         const n = Number(attempt) || 0;
         /* 3 秒上限：面板还在重启时连接可能一直挂着不返回，没有上限就永远
            走不到 catch，退避重试和「立即重新加载」都出不来。 */
         window.EMU_API.health({ timeout: 3000 }).then(function () {
+          self.settleUpdateInPlace();
           try { location.reload(); } catch (e) { /* ignore */ }
         }).catch(function () {
           // 等太久就把「立即重新加载」放出来：万一浏览器已经停在断网错误页上，
@@ -2702,6 +2708,16 @@
           if (n >= 100) { try { location.reload(); } catch (e) { /* ignore */ } return; }
           setTimeout(function () { self.reloadWhenBack(n + 1); }, 800);
         });
+      },
+
+      /* 刷新被拦时的兜底：收起遮罩、把数据换成新进程的。
+         全是普通接口调用，不依赖任何浏览器跳转能力，一定能做到。 */
+      settleUpdateInPlace: function () {
+        this.updateInstalling = false;
+        this.updateReloadReady = false;
+        // bootstrapPanel 头一段自己吞异常，但 loadSettings 在 try 之外，
+        // 可能 reject，这里兜住不让它冒成未处理拒绝
+        this.bootstrapPanel().catch(function () {});
       },
 
       /* ---------------- charts ---------------- */
