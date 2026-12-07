@@ -770,13 +770,24 @@
       },
 
       /* ---- toast / picker ---- */
+      /* 停留时长按「读得完」算，不按「成功/失败」算。
+         200ms/字 = 300 字/分的保守阅读速度；base 保证短句也有基本可读时间；
+         封顶 9 秒 —— 再长就不该靠一闪而过的提示，要留在页面上。
+         原先 err 6s / 其余 3s 与文案长度无关，61 字的和 3 字的给了一样久。 */
+      toastDwell: function (text, kind) {
+        const n = String(text || "").length;
+        const base = kind === "err" ? 3200 : 2600;
+        return Math.min(9000, Math.max(base, n * 200));
+      },
+
       toast: function (text, kind) {
         const id = Date.now() + Math.random();
         this.toasts.push({ id: id, text: text, kind: kind || "" });
         const self = this;
+        const ms = this.toastDwell(text, kind);
         setTimeout(function () {
           self.toasts = self.toasts.filter(function (x) { return x.id !== id; });
-        }, kind === "err" ? 6000 : 3000);
+        }, ms);
       },
       ok: function (key, vars) { this.toast(this.t(key, vars)); },
       fail: function (key, e, vars) {
@@ -1004,7 +1015,7 @@
           }
           await this.bootstrapPanel();
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.restartEngineFailed", e);
         } finally {
           this.coreWorking = false;
         }
@@ -1019,7 +1030,7 @@
           await new Promise((r) => setTimeout(r, 1200));
           await this.bootstrapPanel();
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.startEngineFailed", e);
         } finally {
           this.coreStarting = false;
         }
@@ -1040,7 +1051,7 @@
           this.toast(this.t(action === "pause" ? "msg.paused" : "msg.resumed"));
           await this.refresh();
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.togglePauseFailed", e);
         }
       },
       setPriority: async function (it, priority) {
@@ -1049,7 +1060,7 @@
           it.priority = priority;
           this.ok("msg.priorityUpdated");
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.setPriorityFailed", e);
         }
       },
       bulk: async function (action) {
@@ -1061,7 +1072,7 @@
           this.selection = [];
           await this.refresh();
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.bulkFailed", e);
         }
       },
 
@@ -1189,7 +1200,7 @@
           await this.loadServers();
           this.toast(this.t("servers.updateOk", { n: this.serversData.total || 0 }));
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.updateServerMetFailed", e);
         } finally {
           this.serversUpdating = false;
         }
@@ -1203,7 +1214,7 @@
           await this.refresh();
           this.ok("msg.applied");
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.connectServerFailed", e);
         } finally {
           this.connectingKey = "";
         }
@@ -1214,7 +1225,7 @@
           s.priority = priority;
           this.ok("msg.priorityUpdated");
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.setServerPriorityFailed", e);
         }
       },
       askRemoveServer: function (s) {
@@ -1228,7 +1239,7 @@
             try {
               await window.EMU_API.serverRemove(s.ip, s.port);
               await self.loadServers();
-              self.ok("msg.saved");
+              self.ok("servers.deleted");
             } catch (e) {
               self.fail("err.deleteFailed", e);
             }
@@ -1249,7 +1260,7 @@
           await window.EMU_API.serverAdd(ip, port, (f.name || "").trim());
           this.serverForm = null;
           await this.loadServers();
-          this.ok("msg.saved");
+          this.ok("servers.saved");
         } catch (e) {
           this.fail("err.saveFailed", e);
         } finally {
@@ -1276,7 +1287,7 @@
           this.searchTimer = setInterval(this.pollSearch, 1200);
         } catch (e) {
           this.searchRunning = false;
-          this.fail("err.opFailed", e);
+          this.fail("err.searchFailed", e);
         }
       },
       pollSearch: async function () {
@@ -1325,7 +1336,7 @@
           await window.EMU_API.searchStop(this.searchId);
           this.ok("search.stopOk");
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.stopSearchFailed", e);
         }
       },
       toggleAllResults: function () {
@@ -1407,7 +1418,7 @@
           r.already = true;
           this.ok("search.added");
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.downloadFailed", e);
         } finally {
           r.adding = false;
         }
@@ -1465,7 +1476,7 @@
             scan_dirs: 0,
             shared_dirs: 0,
           };
-          this.fail("err.opFailed", e);
+          this.fail("err.reloadSharedFailed", e);
         } finally {
           this.sharedReloading = false;
         }
@@ -1957,7 +1968,7 @@
           this.ok("settings.boot.updateOk");
           await this.refresh(true);
         } catch (e) {
-          this.fail("err.opFailed", e);
+          this.fail("err.updateBootstrapFailed", e);
         } finally {
           this.bootstrapping = false;
         }
@@ -1989,7 +2000,7 @@
           const r = await window.EMU_API.notifySettings(this.draft.notify);
           if (r && r.settings) this.draft.notify = Object.assign({}, this.draft.notify, r.settings);
           this.saved.notify = clone(this.draft.notify);
-          this.ok("msg.saved");
+          this.ok("settings.notify.saved");
         } catch (e) {
           this.fail("err.saveFailed", e);
         }
@@ -2032,7 +2043,7 @@
           });
           this.channelForm = null;
           await this.loadNotify();
-          this.ok("msg.saved");
+          this.ok("settings.notify.channelSaved");
         } catch (e) {
           this.fail("err.saveFailed", e);
         } finally {
@@ -2062,7 +2073,7 @@
             try {
               await window.EMU_API.notifyChannel({ id: ch.id, remove: true });
               await self.loadNotify();
-              self.ok("msg.saved");
+              self.ok("settings.notify.removed");
             } catch (e) {
               self.fail("err.deleteFailed", e);
             }
@@ -2173,7 +2184,7 @@
           a.href = url; a.download = name; a.style.display = "none";
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-          this.toast(this.t("msg.saved"));
+          this.toast(this.t("backup.exported"));
         } catch (e) {
           this.toast(this.t("backup.exportFailed", { v: e.message }), "err");
         }
