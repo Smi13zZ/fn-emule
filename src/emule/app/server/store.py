@@ -849,6 +849,14 @@ class Store(object):
                         except (OSError, tarfile.TarError) as exc:
                             self.log("备份跳过 %s：%s" % (arcname, exc), level="warn")
                 os.replace(tmp, dest)
+                # 归档里有 settings.json（含 ec_password）与 amule.conf（含
+                # ECPassword）。tarfile 按 0666&~umask 建文件，不显式收紧就是
+                # 0644 —— 而这个目录本身是 777（给引擎写盘用），两者叠加等于
+                # 把引擎口令摊给所有本地用户。不依赖 umask，直接设 600。
+                try:
+                    os.chmod(dest, 0o600)
+                except OSError:
+                    pass
             except (OSError, tarfile.TarError) as exc:
                 try:
                     os.remove(tmp)
@@ -1077,6 +1085,11 @@ class Store(object):
         with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
         os.replace(tmp, dest)
+        # 导出的是整份 settings，含 ec_password。目录是 777，文件必须 600。
+        try:
+            os.chmod(dest, 0o600)
+        except OSError:
+            pass
         self.log("配置已导出到应用文件夹：%s" % dest)
         return dest
 

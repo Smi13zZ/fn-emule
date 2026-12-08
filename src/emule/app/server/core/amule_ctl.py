@@ -520,6 +520,14 @@ class AmuleCtl(object):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, target)
+        # amule.conf 里有 ECPassword（面板口令的 MD5）与 ProxyPassword。
+        # 所在目录是 777（aMule 要以引擎身份写盘），文件不收紧就是 644，
+        # 任何本地用户都能读走 EC 口令并连上引擎的 EC 端口。引擎以 root 跑，
+        # 自己读得动 600，不需要放宽。
+        try:
+            os.chmod(target, 0o600)
+        except OSError:
+            pass
         self.write_shareddir(settings)
         return target
 
