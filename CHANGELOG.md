@@ -2,20 +2,7 @@
 
 ## 26.12.18
 
-**三处含口令的文件权限收紧到 600。**
-
-- **问题**：`@appdata/fn-emule` 与 `amule/` 目录都是 777 —— 这是有意的，aMule
-  引擎要以 root 之外的身份写盘。但目录放开不等于文件可以放开，下面三处都含口令，
-  却因为 `tarfile` / `open()` 默认按 `0666 & ~umask` 建文件而落成 0644，
-  任何本地用户都能读走引擎口令、连上 EC 端口：
-  1. `backups/*.tar.gz` —— 归档里有 `settings.json`（`ec_password`）与
-     `amule.conf`（`ECPassword`）
-  2. `backups/*.json` —— 「导出到应用文件夹」的整份配置，含 `ec_password`
-  3. `amule/amule.conf` —— `ECPassword`（面板口令的 MD5）明文
-- **改法**：三处都在落盘后显式 `chmod 600`，不依赖 umask。
-- **目录不动**：777 是给引擎写盘用的，收紧它会让下载落盘失败。改的是文件。
-- `amule.conf` 每次启动都会重写，所以升级后下次启动就生效，不需要迁移历史文件。
-- 新增 `tools/test_credentials_mode.py` 锁住这三处权限，并验证目录仍保持开放。
+- 修复备份文件与引擎配置文件的权限过宽问题，避免本机其他账号读取到引擎口令。
 
 ## 26.12.17
 
