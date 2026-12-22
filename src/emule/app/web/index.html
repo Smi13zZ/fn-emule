@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>eMule</title>
 <link rel="icon" href="./images/icon.svg">
-<link rel="stylesheet" href="./style.css?v=26.12.18">
+<link rel="stylesheet" href="./style.css?v=26.12.19">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -593,10 +593,12 @@
           </div>
         </div>
 
-        <div class="card" style="margin-top:var(--gap)" v-if="searchRunning || searchProgress">
+        <div class="card" style="margin-top:var(--gap)" v-if="searchRunning || searchProgress || searchDone">
           <div class="search-progress">
             <div class="progress"><i :style="{ width: Math.max(3, Math.min(100, searchProgress)) + '%' }"></i></div>
-            <span class="mono faint">{{ t('search.running', { v: searchProgress }) }}</span>
+            <span class="mono faint" v-if="searchRunning">{{ t('search.running', { v: searchProgress }) }}</span>
+            <span class="mono faint" v-else-if="searchStopped">{{ t('search.stopped') }}</span>
+            <span class="mono faint" v-else-if="searchDone">{{ searchResults.length ? t('search.done', { n: searchResults.length }) : t('search.doneNoResult') }}</span>
           </div>
           <div class="hint">{{ query }}</div>
         </div>
@@ -609,6 +611,10 @@
             <span class="chip ok" v-if="searchCounts.local">{{ t('search.countLocal', { n: searchCounts.local }) }}</span>
             <button class="btn sm" v-if="searchResults.length" @click="toggleAllResults">
               {{ allResultsSelected ? t('tasks.clearSel') : t('search.selectAll') }}
+            </button>
+            <button class="btn sm" v-if="selectedResults.length" @click="copySelectedLinks"
+                    :title="t('search.copyLinkHint')">
+              {{ t('search.copyLinkAll') }} ({{ selectedResults.length }})
             </button>
             <button class="btn sm primary" v-if="selectedResults.length" :disabled="downloadingResults"
                     @click="downloadSelectedResults">
@@ -625,7 +631,7 @@
                   <th class="num" style="width:88px">{{ t('search.sources') }}</th>
                   <th style="width:88px">{{ t('search.type') }}</th>
                   <th class="hide-sm" style="width:120px">{{ t('search.hash') }}</th>
-                  <th class="acts" style="width:104px"></th>
+                  <th class="acts" style="width:180px"></th>
                 </tr>
               </thead>
               <tbody>
@@ -650,6 +656,10 @@
                   <td><span class="chip mono">{{ r.type || r.ext || '—' }}</span></td>
                   <td class="hide-sm sres-hash" :title="r.hash">{{ String(r.hash).slice(0, 16) }}</td>
                   <td class="acts">
+                    <button class="btn sm" v-if="ed2kLinkOf(r)" @click.stop="copyEd2kLink(r)"
+                            :title="t('search.copyLinkHint')">
+                      {{ t('search.copyLink') }}
+                    </button>
                     <button class="btn sm" v-if="r.local_exists" @click.stop="copyLocalPath(r)">
                       {{ t('search.copyPath') }}
                     </button>
@@ -1787,6 +1797,10 @@
               {{ t('priority.' + p) }}
             </button>
             <div class="spacer"></div>
+            <button class="btn sm" v-if="detail && ed2kLinkOf(detail)" @click="copyTaskLink(detail)"
+                    :title="t('search.copyLinkHint')">
+              {{ t('detail.copyLink') }}
+            </button>
             <button class="btn sm danger" @click="askDelete([detail])">{{ t('detail.delete') }}</button>
           </div>
         </div>
@@ -2020,11 +2034,11 @@
 </div>
 
 <script src="./lib/vue.global.prod.js"></script>
-<script src="./js/i18n.js?v=26.12.18"></script>
-<script src="./js/util.js?v=26.12.18"></script>
-<script src="./js/api.js?v=26.12.18"></script>
-<script src="./js/charts.js?v=26.12.18"></script>
-<script src="./js/md.js?v=26.12.18"></script>
-<script src="./js/app.js?v=26.12.18"></script>
+<script src="./js/i18n.js?v=26.12.19"></script>
+<script src="./js/util.js?v=26.12.19"></script>
+<script src="./js/api.js?v=26.12.19"></script>
+<script src="./js/charts.js?v=26.12.19"></script>
+<script src="./js/md.js?v=26.12.19"></script>
+<script src="./js/app.js?v=26.12.19"></script>
 </body>
 </html>

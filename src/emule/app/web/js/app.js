@@ -174,6 +174,8 @@
         searchCounts: { total: 0, local: 0, queued: 0 },
         searchRunning: false,
         searchProgress: 0,
+        searchDone: false,
+        searchStopped: false,
         searchResults: [],
         searchStarted: false,
         resultSelection: [],
@@ -1276,6 +1278,8 @@
         this.searchRunning = true;
         this.searchStarted = true;
         this.searchProgress = 0;
+        this.searchDone = false;
+        this.searchStopped = false;
         this.searchWarn = "";
         this.searchCounts = { total: 0, local: 0, queued: 0 };
         this.searchResults = [];
@@ -1308,6 +1312,8 @@
           if (d && d.done) {
             this.searchProgress = 100;
             this.searchRunning = false;
+            this.searchDone = true;
+            this.searchStopped = !!(d && d.stopped);
             // 搜索结束≠结果冻结：用户可能去任务页把某个文件删了再回来。
             // 所以不停止轮询，改成低频继续核对 —— 删掉之后这里会自动
             // 变回「下载」，不用重新搜索，也不用刷新页面。
@@ -1323,6 +1329,8 @@
           }
         } catch (e) {
           this.searchRunning = false;
+          this.searchDone = true;
+          this.searchStopped = true;
           clearInterval(this.searchTimer);
           this.searchTimer = null;
         }
@@ -1331,6 +1339,8 @@
         clearInterval(this.searchTimer);
         this.searchTimer = null;
         this.searchRunning = false;
+        this.searchDone = true;
+        this.searchStopped = true;
         if (!this.searchId) return;
         try {
           await window.EMU_API.searchStop(this.searchId);
@@ -1388,6 +1398,88 @@
         } else {
           legacy();
         }
+      },
+      /* eD2k 链接复制：优先用结果里后端算好的 ed2k_link；旧缓存没有该字段时
+         用 name/size/hash 现拼一条，保证每一行都能复制。页面是局域网 http，
+         navigator.clipboard 往往不可用，沿用 copyLocalPath 的兜底写法。 */
+      ed2kLinkOf: function (r) {
+        if (!r) return "";
+        if (r.ed2k_link) return String(r.ed2k_link);
+        const h = String(r.hash || "").toUpperCase();
+        if (h.length !== 32) return "";
+        const name = String(r.name || "file").replace(/\|/g, "_");
+        return "ed2k://|file|" + name + "|" + (Number(r.size) || 0) + "|" + h + "|/";
+      },
+      copyEd2kLinks: function (lines) {
+        const text = lines.join("\n");
+        const done = () => this.ok("search.linksCopied", { n: lines.length });
+        const legacy = () => {
+          let ta = null;
+          try {
+            ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            const okCopy = document.execCommand("copy");
+            if (okCopy) done();
+            else this.manualCopy(text);
+          } catch (e) {
+            this.manualCopy(text);
+          } finally {
+            if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+          }
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done).catch(legacy);
+        } else {
+          legacy();
+        }
+      },
+      copyEd2kLink: function (r) {
+        const text = this.ed2kLinkOf(r);
+        if (!text) { this.toast(this.t("search.copyLinkEmpty"), "warn"); return; }
+        const lines = [text];
+        const text2 = lines.join("\n");
+        const done = () => this.ok("search.linkCopied");
+        const legacy = () => {
+          let ta = null;
+          try {
+            ta = document.createElement("textarea");
+            ta.value = text2;
+            ta.setAttribute("readonly", "");
+            ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text2.length);
+            const okCopy = document.execCommand("copy");
+            if (okCopy) done();
+            else this.manualCopy(text2);
+          } catch (e) {
+            this.manualCopy(text2);
+          } finally {
+            if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+          }
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text2).then(done).catch(legacy);
+        } else {
+          legacy();
+        }
+      },
+      copyTaskLink: function (it) {
+        const r = it || this.detail;
+        this.copyEd2kLink(r);
+      },
+      copySelectedLinks: function () {
+        const list = this.selectedResults || [];
+        const lines = list.map((r) => this.ed2kLinkOf(r)).filter(Boolean);
+        if (!lines.length) { this.toast(this.t("search.copyLinkEmpty"), "warn"); return; }
+        this.copyEd2kLinks(lines);
       },
       // 静默重取一次搜索结果（只更新状态，不弹提示、不动进度条）
       refreshSearchQuiet: async function () {
