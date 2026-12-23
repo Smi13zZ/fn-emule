@@ -623,9 +623,6 @@
       chunkTotal: function () {
         return ((this.detailData && this.detailData.chunks) || []).length;
       },
-      allResultsSelected: function () {
-        return this.searchResults.length > 0 && this.resultSelection.length === this.searchResults.length;
-      },
       selectedResults: function () {
         const set = {};
         this.resultSelection.forEach(function (h) { set[h] = true; });
@@ -1348,10 +1345,6 @@
         } catch (e) {
           this.fail("err.stopSearchFailed", e);
         }
-      },
-      toggleAllResults: function () {
-        if (this.allResultsSelected) this.resultSelection = [];
-        else this.resultSelection = this.searchResults.filter((r) => !r.already).map((r) => r.hash);
       },
       // 复制本地文件路径。页面是 http 访问的（不是 https），navigator.clipboard
       // 在非安全上下文里不可用，所以必须带一个临时输入框的兜底写法。

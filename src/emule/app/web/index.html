@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>eMule</title>
 <link rel="icon" href="./images/icon.svg">
-<link rel="stylesheet" href="./style.css?v=26.12.19">
+<link rel="stylesheet" href="./style.css?v=26.12.21">
 </head>
 <body>
 <div id="app" v-cloak>
@@ -600,28 +600,26 @@
             <span class="mono faint" v-else-if="searchStopped">{{ t('search.stopped') }}</span>
             <span class="mono faint" v-else-if="searchDone">{{ searchResults.length ? t('search.done', { n: searchResults.length }) : t('search.doneNoResult') }}</span>
           </div>
-          <div class="hint">{{ query }}</div>
+        </div>
+
+        <!-- 选中结果后出现批量操作条（与任务页的选中操作条同款） -->
+        <div class="toolbar" style="margin-top:var(--gap)" v-if="selectedResults.length">
+          <span class="chip">{{ t('tasks.selected', { n: selectedResults.length }) }}</span>
+          <button class="btn sm" @click="copySelectedLinks" :title="t('search.copyLinkHint')">
+            {{ t('search.copyLinkAll') }}
+          </button>
+          <button class="btn sm primary" :disabled="downloadingResults" @click="downloadSelectedResults">
+            {{ t('search.downloadAll') }}
+          </button>
+          <div class="spacer"></div>
+          <button class="btn sm" @click="resultSelection = []">{{ t('tasks.clearSel') }}</button>
         </div>
 
         <div class="card flush" style="margin-top:var(--gap)">
           <div class="card-head" style="padding:14px 16px 0">
             <h3>{{ t('search.results') }}</h3>
-            <div class="spacer"></div>
-            <span class="chip" v-if="searchResults.length">{{ t('search.count', { n: searchResults.length }) }}</span>
-            <span class="chip ok" v-if="searchCounts.local">{{ t('search.countLocal', { n: searchCounts.local }) }}</span>
-            <button class="btn sm" v-if="searchResults.length" @click="toggleAllResults">
-              {{ allResultsSelected ? t('tasks.clearSel') : t('search.selectAll') }}
-            </button>
-            <button class="btn sm" v-if="selectedResults.length" @click="copySelectedLinks"
-                    :title="t('search.copyLinkHint')">
-              {{ t('search.copyLinkAll') }} ({{ selectedResults.length }})
-            </button>
-            <button class="btn sm primary" v-if="selectedResults.length" :disabled="downloadingResults"
-                    @click="downloadSelectedResults">
-              {{ t('search.downloadAll') }} ({{ selectedResults.length }})
-            </button>
           </div>
-          <div class="tscroll">
+          <div v-if="!isMobile" class="tscroll">
             <table class="ttable tssearch" v-if="searchResults.length">
               <thead>
                 <tr>
@@ -675,6 +673,45 @@
               <span>{{ searchStarted ? t('search.noResults') : t('search.empty') }}</span>
             </div>
           </div>
+          <!-- phone: one card per result, same shape as the task cards -->
+          <template v-else>
+            <div class="tcards" v-if="searchResults.length">
+              <div class="tcard" v-for="r in searchResults" :key="r.hash"
+                   :class="{ sel: resultSelection.indexOf(r.hash) >= 0 }">
+                <div class="row" style="align-items:flex-start;gap:9px">
+                  <input type="checkbox" :value="r.hash" v-model="resultSelection" :disabled="r.already" style="margin-top:4px">
+                  <div style="flex:1;min-width:0">
+                    <div class="tname ellipsis" style="font-weight:500" :title="r.name">{{ r.name }}</div>
+                    <div class="sub">
+                      <span class="mono">{{ fmt.fmtBytes(r.size) }}</span>
+                      <span>·</span>
+                      <span class="mono">{{ t('search.sources') }} {{ fmt.fmtNum(r.sources) }}</span>
+                      <span class="chip mono">{{ r.type || r.ext || '—' }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="tcmeta">
+                  <span v-if="r.local_exists" class="chip ok">{{ t('search.localExists') }}</span>
+                  <span v-else-if="r.already" class="chip ok">{{ t('search.already') }}</span>
+                  <div class="spacer"></div>
+                  <button class="btn sm" v-if="r.local_exists" @click.stop="copyLocalPath(r)">
+                    {{ t('search.copyPath') }}
+                  </button>
+                  <button v-else class="btn sm" :disabled="r.already || r.adding" @click.stop="downloadResult(r)">
+                    {{ r.already ? t('search.added') : (r.adding ? t('search.running', { v: 0 }) : t('search.download')) }}
+                  </button>
+                  <button class="btn sm" v-if="ed2kLinkOf(r)" @click.stop="copyEd2kLink(r)"
+                          :title="t('search.copyLinkHint')">
+                    {{ t('search.copyLink') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="empty" v-else>
+              <span class="big" v-html="ic('search')"></span>
+              <span>{{ searchStarted ? t('search.noResults') : t('search.empty') }}</span>
+            </div>
+          </template>
         </div>
       </template>
 
@@ -2034,11 +2071,11 @@
 </div>
 
 <script src="./lib/vue.global.prod.js"></script>
-<script src="./js/i18n.js?v=26.12.19"></script>
-<script src="./js/util.js?v=26.12.19"></script>
-<script src="./js/api.js?v=26.12.19"></script>
-<script src="./js/charts.js?v=26.12.19"></script>
-<script src="./js/md.js?v=26.12.19"></script>
-<script src="./js/app.js?v=26.12.19"></script>
+<script src="./js/i18n.js?v=26.12.21"></script>
+<script src="./js/util.js?v=26.12.21"></script>
+<script src="./js/api.js?v=26.12.21"></script>
+<script src="./js/charts.js?v=26.12.21"></script>
+<script src="./js/md.js?v=26.12.21"></script>
+<script src="./js/app.js?v=26.12.21"></script>
 </body>
 </html>
